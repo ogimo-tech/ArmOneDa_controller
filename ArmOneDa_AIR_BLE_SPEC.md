@@ -261,6 +261,6 @@ await sendCommand('#AMOVERGET!');        // バージョン取得（レスポン
 
 ## 7. 参考
 
-- アームワンダAIR 紹介: https://protopedia.net/prototype/4204
+- アームワンダAIR 紹介: https://www.ogimo-tech.com/arm-oneda/
 - コントローラ WebApp: https://ogimo-tech.github.io/ArmOneDa_controller/
 - スイッチ設定 WebApp: https://ogimo-tech.github.io/ArmOneDa_controller/settings.html
