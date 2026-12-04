@@ -276,12 +276,47 @@
                     <label>DropTone表記</label>
                     <span id="midiDrumName" class="midi-note-name"></span>
                 </div>
-                <div class="midi-note-row">
-                    <label for="midiModeSelect">動作</label>
-                    <select id="midiModeSelect">
-                        <option value="AMOS1ON">単打</option>
-                        <option value="AMOR1ON">連打</option>
-                    </select>
+                <div class="midi-ext-only" style="display:none;">
+                    <div class="midi-note-row">
+                        <label><input type="checkbox" id="midiNoteAll" style="width:auto;" onchange="updateMidiNoteAll()"> すべての音</label>
+                    </div>
+                    <div class="form-row">
+                        <label for="midiChSelect">チャンネル</label>
+                        <select id="midiChSelect"></select>
+                    </div>
+                </div>
+                <div class="chip-row"><label>振りモード</label>
+                    <div class="chip-group" id="midiMode_group"></div>
+                    <input type="hidden" id="midiMode" value="AMOS1"></div>
+                <div class="chip-row midi-ext-only" style="display:none;"><label>アーム方向</label>
+                    <div class="chip-group" id="midiDir_group"></div>
+                    <input type="hidden" id="midiDir" value="ON"></div>
+
+                <div id="midiExtArea" style="display:none;">
+                    <div class="midi-panel-title" style="margin-top:14px;">外部MIDI機器（かんぷれ・インスタコード等、最大2台）</div>
+                    <div id="midiDevSlots"></div>
+                    <div class="form-row">
+                        <label for="midiTargetSlot">登録先</label>
+                        <select id="midiTargetSlot">
+                            <option value="1">スロット1</option>
+                            <option value="2">スロット2</option>
+                        </select>
+                    </div>
+                    <button id="midiScanBtn" class="btn-cosmo-scan" onclick="scanMidiDevices()">MIDI機器を探す</button>
+                    <div id="midiFoundList"></div>
+                    <div class="midi-note">
+                        機器がiPadなどほかの端末とつながっていると見つかりません。先にiPad側の接続を切ってください。
+                    </div>
+
+                    <div class="midi-panel-title" style="margin-top:14px;">音を覚える</div>
+                    <button id="midiListenBtn" class="btn-cosmo-scan" onclick="toggleMidiListen()">聴く</button>
+                    <div class="midi-note-row" style="margin-top:8px;">
+                        <span id="midiLastText" class="midi-note-name">外部MIDI機器で鳴らした音がここに出ます</span>
+                        <button id="midiUseLastBtn" class="btn-small" onclick="useMidiLast()" disabled>この音にする</button>
+                    </div>
+                </div>
+                <div id="midiExtSwitchNote" class="midi-note" style="display:none;">
+                    MIDIモードに切り替えると外部MIDI機器（かんぷれ・インスタコード等）を登録できます。
                 </div>
                 <div class="midi-note">
                     アームが叩ける速さは毎秒3〜5回程度が上限です。ハイハットなど細かい刻みのパートには追従できません。<br>
@@ -498,8 +533,10 @@
         // 旧ファーム(v1.3.2)はこのコマンド自体を認識せず無応答となるため、応答の有無がそのままケーパビリティの証明になる。
         let midiModeSupported = false;
 
-        // #AMOVERRES はNanoの版数なので、#AMOMODERES に付くBLEmoduleの版で判定する(版なし=v1.4.0以前)
+        // #AMOVERRES はNano(V2はCH32)の版数なので、#AMOMODERES に付くBLE側の機能フラグで判定する。
+        // フラグが無い機体(v1.5.0)は版で、版も無い機体(v1.4.0以前)は非対応とみなす
         let cosmoModeSupported = false;
+        let midiExtSupported = false;
 
         function bleVerAtLeast(ver, min) {
             const a = (ver || '').split('.').map(n => parseInt(n, 10) || 0);
@@ -582,6 +619,10 @@
                 selectedBleMode = null;
                 midiModeSupported = false;
                 cosmoModeSupported = false;
+                midiExtSupported = false;
+                midiListening = false;
+                renderMidiListen();
+                document.getElementById("midiFoundList").innerHTML = "";
                 bleModeExpanded = false;
                 document.getElementById("bleModeCurrentText").textContent = "---";
                 document.getElementById("bleModeToggleLabel").textContent = "---";
@@ -691,6 +732,12 @@
             const cosmoActive = bleMode === 3;
             document.getElementById('cosmoConfigArea').style.display = cosmoActive ? 'block' : 'none';
             document.getElementById('cosmoSwitchNote').style.display = cosmoActive ? 'none' : 'block';
+            // 外部MIDI機器はMIDIモードで動いているときしか探せないため、切替前は案内だけ出す
+            document.querySelectorAll('.midi-ext-only').forEach(el => { el.style.display = midiExtSupported ? '' : 'none'; });
+            const midiExtActive = midiExtSupported && bleMode === 2;
+            document.getElementById('midiExtArea').style.display = midiExtActive ? 'block' : 'none';
+            document.getElementById('midiExtSwitchNote').style.display = (midiExtSupported && !midiExtActive) ? 'block' : 'none';
+            renderMidiListen();
         }
 
         async function onNotify(event) {
@@ -714,6 +761,10 @@
                 await sendCommandSafe('#AMOCFGGET!');
                 await sendCommandSafe('#AMOFSCMDGET!');
                 if (midiModeSupported) await sendCommandSafe('#AMOMIDICFGGET!');
+                if (midiExtSupported && bleMode === 2) {
+                    await sendCommandSafe('#AMOMIDIDEVGET!');
+                    await sendCommandSafe('#AMOMIDISTGET!');
+                }
                 if (fwMajor >= 2) await sendCommandSafe('#AMOAOGET!');
             }
             if (msg.startsWith('#AMOCFGRES:')) {
@@ -731,15 +782,53 @@
                 modeResReceived = true;
                 const p = msg.slice(12, -1).split(',');
                 bleMode = parseInt(p[0], 10) || 0;
-                cosmoModeSupported = bleVerAtLeast(p[1], '1.5.0');
+                const bleCaps = p.length >= 3 ? (parseInt(p[2], 10) || 0) : (bleVerAtLeast(p[1], '1.5.0') ? 1 : 0);
+                cosmoModeSupported = !!(bleCaps & 1);
+                midiExtSupported = !!(bleCaps & 2);
                 updateBleMode();
                 log("BLEモード: " + bleMode);
                 return;
             }
             if (msg.startsWith('#AMOMIDICFGRES:')) {
                 const parts = msg.slice(15, -1).split(',');
-                parseMidiCfg(parseInt(parts[0], 10), parts[1] || 'AMOS1ON');
-                log("MIDI設定読込: note=" + parts[0] + " cmd=" + parts[1]);
+                parseMidiCfg(parseInt(parts[0], 10), parts[1] || 'AMOS1ON', parseInt(parts[2], 10) || 0);
+                log("MIDI設定読込: note=" + parts[0] + " cmd=" + parts[1] + " ch=" + (parts[2] || '0'));
+                return;
+            }
+            if (msg.startsWith('#AMOMIDIDEV:')) {
+                // 名前は最後のフィールドで , を含みうるため、先頭3つだけ切り出す
+                const p = msg.slice(12, -1).split(',');
+                const s = midiDevSlots[parseInt(p[0], 10) - 1];
+                if (s) {
+                    s.addr = p[1] || '';
+                    s.name = p.slice(3).join(',');
+                    if (!s.addr) s.state = 0;
+                    renderMidiDevSlots();
+                }
+                return;
+            }
+            if (msg.startsWith('#AMOMIDIST:')) {
+                const p = msg.slice(11, -1).split(',').map(Number);
+                midiDevSlots.forEach((s, i) => { s.state = p[i] || 0; });
+                updateMidiDevStates();
+                return;
+            }
+            if (msg.startsWith('#AMOMIDIFOUND:')) {
+                const p = msg.slice(14, -1).split(',');
+                addMidiFound(p[0], parseInt(p[1], 10) || 0, parseInt(p[2], 10), p.slice(3).join(','));
+                return;
+            }
+            if (msg.startsWith('#AMOMIDISCANEND!')) {
+                finishMidiScan();
+                return;
+            }
+            if (msg.startsWith('#AMOMIDISETOK!') || msg.startsWith('#AMOMIDICLROK!')) {
+                await sendCommandSafe('#AMOMIDIDEVGET!');
+                return;
+            }
+            if (msg.startsWith('#AMOMIDILAST:')) {
+                const p = msg.slice(13, -1).split(',').map(Number);
+                showMidiLast(p[0], p[1], p[2]);
                 return;
             }
             if (msg.startsWith('#AMOMIDICFGOK!')) {
@@ -1030,11 +1119,166 @@
             sel.value = (drumName || bellName) ? String(n) : '';
         }
 
-        function parseMidiCfg(note, cmd) {
-            document.getElementById('midiNoteInput').value = note;
-            document.getElementById('midiModeSelect').value =
-                cmd.startsWith('AMOR1') ? 'AMOR1ON' : 'AMOS1ON';
+        const MIDI_NOTE_ALL = 128;
+        PICKER_OPTS.midiMode = PICKER_OPTS.fs_mode;
+        PICKER_OPTS.midiDir  = PICKER_OPTS.fs_dir;
+
+        function renderMidiChOptions() {
+            const sel = document.getElementById('midiChSelect');
+            let html = '<option value="0">すべて</option>';
+            for (let c = 1; c <= 16; c++) html += `<option value="${c}">${c}</option>`;
+            sel.innerHTML = html;
+        }
+
+        function noteLabel(n) { return n + ' (' + NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1) + ')'; }
+
+        function updateMidiNoteAll() {
+            const all = document.getElementById('midiNoteAll').checked;
+            document.getElementById('midiNoteInput').disabled = all;
+            document.getElementById('midiDrumSelect').disabled = all;
+        }
+
+        function parseMidiCfg(note, cmd, ch) {
+            const all = note === MIDI_NOTE_ALL;
+            document.getElementById('midiNoteAll').checked = all;
+            if (!all) document.getElementById('midiNoteInput').value = note;
+            document.getElementById('midiChSelect').value = String(ch >= 0 && ch <= 16 ? ch : 0);
+            setSelectVal('midiMode', cmd.startsWith('AMOR1') ? 'AMOR1' : 'AMOS1');
+            setSelectVal('midiDir',  cmd.endsWith('REV') ? 'REV' : 'ON');
+            updateMidiNoteAll();
             updateMidiNoteName();
+        }
+
+        // ───── 外部MIDI機器 ─────
+        const MIDI_DEV_STATE = [['未登録', ''], ['探しています…', 'cosmo-state-wait'], ['接続中', 'cosmo-state-on'],
+                                ['接続したが受信できない', 'cosmo-state-wait']];
+        const midiDevSlots = [{ addr: '', name: '', state: 0 }, { addr: '', name: '', state: 0 }];
+        let midiListening = false;
+        let midiLast = null;
+
+        function renderMidiDevSlots() {
+            const box = document.getElementById('midiDevSlots');
+            box.innerHTML = '';
+            midiDevSlots.forEach((s, i) => {
+                const n = i + 1;
+                const slot = document.createElement('div');
+                slot.className = 'cosmo-slot';
+                const head = document.createElement('div');
+                head.className = 'cosmo-slot-head';
+                head.textContent = 'スロット' + n;
+                const st = document.createElement('span');
+                st.id = 'midiDevState' + n;
+                head.appendChild(st);
+                const row = document.createElement('div');
+                row.className = 'cosmo-addr-row';
+                const label = document.createElement('span');
+                // 機器名は外部機器が広告する文字列なので、HTMLとして解釈させない
+                label.textContent = s.addr ? (s.name || '名前なし') + ' …' + addrTail(s.addr) : '未登録（下の「MIDI機器を探す」から登録）';
+                row.appendChild(label);
+                if (s.addr) {
+                    const clr = document.createElement('button');
+                    clr.className = 'btn-small btn-cosmo-clear';
+                    clr.textContent = '解除';
+                    clr.onclick = () => clearMidiDevice(n);
+                    row.appendChild(clr);
+                }
+                const warn = document.createElement('div');
+                warn.id = 'midiDevWarn' + n;
+                warn.className = 'midi-note';
+                warn.textContent = 'この機器はペアリングが必要か、対応していない可能性があります。';
+                slot.append(head, row, warn);
+                box.appendChild(slot);
+            });
+            updateMidiDevStates();
+        }
+
+        // 接続状態の変化は頻繁に届くため、一覧を作り直さず状態表示だけ更新する
+        function updateMidiDevStates() {
+            midiDevSlots.forEach((s, i) => {
+                const el = document.getElementById('midiDevState' + (i + 1));
+                if (!el) return;
+                const [label, cls] = MIDI_DEV_STATE[s.state] || MIDI_DEV_STATE[0];
+                el.textContent = label;
+                el.className = 'cosmo-state ' + cls;
+                document.getElementById('midiDevWarn' + (i + 1)).style.display = s.state === 3 ? 'block' : 'none';
+            });
+        }
+
+        async function clearMidiDevice(n) {
+            if (!confirm('スロット' + n + 'のMIDI機器の登録を解除します。よろしいですか？')) return;
+            await sendCommand('#AMOMIDICLR:' + n + '!');
+        }
+
+        async function scanMidiDevices() {
+            const btn = document.getElementById('midiScanBtn');
+            btn.disabled = true;
+            btn.textContent = '探しています…';
+            document.getElementById('midiFoundList').innerHTML = '';
+            await sendCommand('#AMOMIDISCAN!');
+            // 無応答(切断など)でボタンが押せないままにならないようにする
+            setTimeout(() => { if (btn.disabled) finishMidiScan(); }, 10000);
+        }
+
+        function addMidiFound(addr, atype, rssi, name) {
+            const row = document.createElement('div');
+            row.className = 'cosmo-found';
+            const label = document.createElement('span');
+            label.className = 'cosmo-found-addr';
+            label.textContent = (name || '名前なし') + '（' + rssiLabel(rssi) + '）';
+            const reg = document.createElement('button');
+            reg.className = 'btn-small btn-cosmo-save';
+            reg.style.width = 'auto';
+            reg.textContent = '登録';
+            reg.onclick = () => registerMidiDevice(addr, atype, name);
+            row.append(label, reg);
+            document.getElementById('midiFoundList').appendChild(row);
+        }
+
+        function finishMidiScan() {
+            const btn = document.getElementById('midiScanBtn');
+            btn.disabled = false;
+            btn.textContent = 'MIDI機器を探す';
+            const list = document.getElementById('midiFoundList');
+            if (!list.children.length) {
+                list.innerHTML = '<div class="midi-note">見つかりませんでした。機器の電源と、iPadなどほかの端末とつながっていないかを確認してください（登録済みで接続中の機器は一覧に出ません）。</div>';
+            }
+        }
+
+        async function registerMidiDevice(addr, atype, name) {
+            const n = document.getElementById('midiTargetSlot').value;
+            if (midiDevSlots[n - 1].addr && !confirm('スロット' + n + 'は登録済みです。置き換えますか？')) return;
+            await sendCommand(`#AMOMIDISET:${n},${addr},${atype},${name}!`);
+            log('MIDI機器 ' + (name || addr) + ' をスロット' + n + 'に登録しました');
+            document.getElementById('midiFoundList').innerHTML = '';
+        }
+
+        function renderMidiListen() {
+            const btn = document.getElementById('midiListenBtn');
+            btn.textContent = midiListening ? 'やめる' : '聴く';
+        }
+
+        async function toggleMidiListen() {
+            midiListening = !midiListening;
+            renderMidiListen();
+            await sendCommand('#AMOMIDILISTEN:' + (midiListening ? 1 : 0) + '!');
+        }
+
+        function showMidiLast(src, ch, note) {
+            if (!(ch >= 1 && ch <= 16 && note >= 0 && note <= 127)) return;
+            midiLast = { ch, note };
+            const from = src === 0 ? 'iPad等' : 'スロット' + src;
+            document.getElementById('midiLastText').textContent = '最後の音: ' + from + ' / ch' + ch + ' / ' + noteLabel(note);
+            document.getElementById('midiUseLastBtn').disabled = false;
+        }
+
+        function useMidiLast() {
+            if (!midiLast) return;
+            document.getElementById('midiNoteAll').checked = false;
+            document.getElementById('midiNoteInput').value = midiLast.note;
+            document.getElementById('midiChSelect').value = String(midiLast.ch);
+            updateMidiNoteAll();
+            updateMidiNoteName();
+            log('反応する音を ch' + midiLast.ch + ' / ' + noteLabel(midiLast.note) + ' にしました（「設定を反映」で保存）');
         }
 
         // ───── Cosmo ─────
@@ -1261,15 +1505,24 @@
             }
 
             if (selectedBleMode === 2) {
-                const note = parseInt(document.getElementById('midiNoteInput').value, 10);
-                if (isNaN(note) || note < 0 || note > 127) {
+                const noteAll = midiExtSupported && document.getElementById('midiNoteAll').checked;
+                let note = parseInt(document.getElementById('midiNoteInput').value, 10);
+                if (noteAll) {
+                    note = MIDI_NOTE_ALL;
+                } else if (isNaN(note) || note < 0 || note > 127) {
                     alert('ノート番号は0〜127で入力してください。');
                     return;
                 }
-                const cmd = document.getElementById('midiModeSelect').value;
+                // 非対応機(v1.5.0以前)では方向の欄を出していないので、正転に固定して旧形式で送る
+                const dir = midiExtSupported ? document.getElementById('midiDir').value : 'ON';
+                const cmd = document.getElementById('midiMode').value + dir;
+                const ch = midiExtSupported ? parseInt(document.getElementById('midiChSelect').value, 10) || 0 : 0;
                 if (willSwitch && !confirm('MIDIモードに切り替えます。\nデバイスが再起動されます。よろしいですか？')) return;
-                await sendCommand('#AMOMIDICFG:' + note + ',' + cmd + '!');
-                amoLog('settings_save_midi', Object.assign(amoCtx(), { note: note, cmd: cmd }));
+                await sendCommand('#AMOMIDICFG:' + note + ',' + cmd + (midiExtSupported ? ',' + ch : '') + '!');
+                amoLog('settings_save_midi', Object.assign(amoCtx(), {
+                    note: note, cmd: cmd, ch: ch, note_all: noteAll,
+                    ext_count: midiDevSlots.filter(s => s.addr).length,
+                }));
                 if (willSwitch) {
                     await new Promise(r => setTimeout(r, 300));
                     await sendCommand('#AMOBLEMODE:2!');
@@ -1341,6 +1594,8 @@
         renderAllChips();
         renderAoChips();
         renderDrumPicker();
+        renderMidiChOptions();
+        renderMidiDevSlots();
         renderCosmoSlots();
         updateUI();
     </script>
