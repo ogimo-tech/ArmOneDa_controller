@@ -7,6 +7,7 @@ const ALLOWED_EVENTS = [
   'page_view', 'ble_connect',
   'settings_load', 'settings_load_ao',
   'settings_save', 'settings_save_ao', 'settings_save_btrelay',
+  'settings_save_midi', 'settings_save_cosmo',
   'settings_reset',
 ];
 
@@ -60,12 +61,14 @@ function toRows_(d, raw) {
       ], tail);
     });
   }
+  // MIDI・Cosmoは列を増やさず、動作コマンド(例 AMOR1REV)をfs列、Cosmoのスロットをsw列に入れる。
+  // ノート番号・チャンネル・色などの詳細はraw列(JSON)で見る
   return [base.concat([
-    num_(d.sw),
+    d.event === 'settings_save_cosmo' ? num_(d.slot) : num_(d.sw),
     num_(d.arm), num_(d.mode), num_(d.dir), num_(d.op),
     num_(d.timer_ms), num_(d.speed_ms),
     num_(d.ao_sec),
-    str_(d.fs_mode) + str_(d.fs_dir),
+    d.cmd !== undefined ? str_(d.cmd) : str_(d.fs_mode) + str_(d.fs_dir),
   ], tail)];
 }
 
@@ -127,6 +130,8 @@ function testDoPost() {
     { page: 'settings', event: 'settings_save', device: 'ArmOneDa-BLE-TEST', fw: '2.0.0', bleMode: 0, sw: 1, arm: 0, mode: 2, dir: 0, op: 2, timer_ms: 1500, speed_ms: 300 },
     { page: 'settings', event: 'settings_save_ao', device: 'ArmOneDa-BLE-TEST', fw: '2.0.0', bleMode: 0, ao_sec: 600 },
     { page: 'settings', event: 'settings_save_btrelay', device: 'ArmOneDa-BLE-TEST', fw: '2.0.0', bleMode: 1, fs_mode: 'AMOR1', fs_dir: 'REV' },
+    { page: 'settings', event: 'settings_save_midi', device: 'ArmOneDa-MIDI-TEST', fw: '1.6.0', bleMode: 2, note: 38, cmd: 'AMOR1REV', ch: 10, note_all: false, ext_count: 1 },
+    { page: 'settings', event: 'settings_save_cosmo', device: 'ArmOneDa-BLE-TEST', fw: '1.6.0', bleMode: 3, slot: 2, cmd: 'AMOS1ON', col: 1, sens: 1 },
     { page: 'settings', event: 'settings_reset', device: 'ArmOneDa-BLE-TEST', fw: '2.0.0', bleMode: 0 },
     { page: 'settings', event: 'bad_event' },          // 破棄されること
   ];
