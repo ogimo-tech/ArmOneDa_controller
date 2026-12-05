@@ -54,6 +54,16 @@
         .cosmo-found { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid #eee; font-size: 0.85rem; }
         .cosmo-found-addr { flex: 1; color: #555; }
         .midi-note { font-size: 0.78rem; color: #856404; background: #fff3cd; border: 1px solid #ffeeba; border-radius: 4px; padding: 8px 10px; margin-top: 10px; line-height: 1.5; }
+        .midi-group { border-top: 1px dashed #ddd; margin-top: 14px; padding-top: 12px; }
+        .midi-group-title { display: flex; align-items: center; gap: 6px; font-size: 0.92rem; font-weight: bold; color: #333; margin-bottom: 10px; }
+        .midi-sub-title { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: bold; color: #555; margin: 14px 0 8px; }
+        .help-line { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #666; margin-top: 6px; }
+        /* 説明は「?」に重ねる（タッチ端末ではタップ）と出す。タップでも開けるよう tabindex で focus を受ける */
+        .help-tip { position: relative; display: inline-flex; vertical-align: middle; padding: 5px; margin: -5px; cursor: help; outline: none; touch-action: manipulation; }
+        .help-icon { width: 22px; height: 22px; border-radius: 50%; background: #6c757d; color: #fff; font-size: 0.78rem; font-weight: bold; display: inline-flex; align-items: center; justify-content: center; }
+        .help-tip:hover .help-icon, .help-tip:focus .help-icon { background: #007bff; }
+        .help-pop { display: none; position: absolute; top: 32px; left: -10px; z-index: 20; width: max-content; max-width: 280px; background: #fff; color: #333; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.18); padding: 8px 10px; font-size: 0.78rem; font-weight: normal; line-height: 1.5; text-align: left; white-space: normal; }
+        .help-tip:hover .help-pop, .help-tip:focus .help-pop { display: block; }
         .btn-toggle { background-color: #f0f0f0; color: #555; border: 1px solid #ccc; width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 6px; font-size: 0.9rem; font-weight: normal; margin-top: 4px; }
         .btn-toggle:hover { background-color: #e2e2e2; color: #333; }
         .ble-mode-options { border: 1px solid #ccc; border-top: none; border-radius: 0 0 6px 6px; margin: -4px 0 8px; overflow: hidden; }
@@ -260,67 +270,102 @@
             <!-- MIDIモード パネル -->
             <div id="modePanel2" class="midi-panel" style="display:none;">
                 <div class="midi-panel-title">MIDI設定</div>
-                <div class="form-row">
-                    <label for="midiDrumSelect">DropToneプリセットから選ぶ</label>
-                    <select id="midiDrumSelect" onchange="selectMidiDrum()">
-                        <option value="">-- 選択 --</option>
-                    </select>
-                </div>
-                <div class="midi-note-row">
-                    <label for="midiNoteInput">ノート番号</label>
-                    <input type="number" id="midiNoteInput" min="0" max="127" value="61"
-                           oninput="updateMidiNoteName()">
-                    <span id="midiNoteName" class="midi-note-name"></span>
-                </div>
-                <div class="midi-note-row">
-                    <label>DropTone表記</label>
-                    <span id="midiDrumName" class="midi-note-name"></span>
-                </div>
-                <div class="midi-ext-only" style="display:none;">
-                    <div class="midi-note-row">
-                        <label><input type="checkbox" id="midiNoteAll" style="width:auto;" onchange="updateMidiNoteAll()"> すべての音</label>
-                    </div>
-                    <div class="form-row">
-                        <label for="midiChSelect">チャンネル</label>
-                        <select id="midiChSelect"></select>
-                    </div>
-                </div>
-                <div class="chip-row"><label>振りモード</label>
-                    <div class="chip-group" id="midiMode_group"></div>
-                    <input type="hidden" id="midiMode" value="AMOS1"></div>
-                <div class="chip-row midi-ext-only" style="display:none;"><label>アーム方向</label>
-                    <div class="chip-group" id="midiDir_group"></div>
-                    <input type="hidden" id="midiDir" value="ON"></div>
 
-                <div id="midiExtArea" style="display:none;">
-                    <div class="midi-panel-title" style="margin-top:14px;">外部MIDI機器（かんぷれ・インスタコード等、最大2台）</div>
-                    <div id="midiDevSlots"></div>
+                <div class="midi-group">
+                    <div class="midi-group-title">■ アームの動き（共通）
+                        <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">DropToneと外部MIDI機器のどちらで鳴らしても、ここで選んだ動きでアームが動きます。<br>アームが叩ける速さは毎秒3〜5回程度が上限です。ハイハットなど細かい刻みのパートには追従できません。</span></span>
+                    </div>
+                    <div class="chip-row"><label>振りモード</label>
+                        <div class="chip-group" id="midiMode_group"></div>
+                        <input type="hidden" id="midiMode" value="AMOS1"></div>
+                    <div class="chip-row midi-ext-only" style="display:none;"><label>アーム方向</label>
+                        <div class="chip-group" id="midiDir_group"></div>
+                        <input type="hidden" id="midiDir" value="ON"></div>
+                </div>
+
+                <div class="midi-group">
+                    <div class="midi-group-title">■ DropTone用設定
+                        <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">iPadのDropToneで、どの音が鳴ったらアームを動かすかを決めます。プリセットから選ぶと、ノート番号が入ります。</span></span>
+                    </div>
                     <div class="form-row">
-                        <label for="midiTargetSlot">登録先</label>
-                        <select id="midiTargetSlot">
-                            <option value="1">スロット1</option>
-                            <option value="2">スロット2</option>
+                        <label for="midiDrumSelect">プリセットから選ぶ</label>
+                        <select id="midiDrumSelect" onchange="selectMidiDrum()">
+                            <option value="">-- 選択 --</option>
                         </select>
                     </div>
-                    <button id="midiScanBtn" class="btn-cosmo-scan" onclick="scanMidiDevices()">MIDI機器を探す</button>
-                    <div id="midiFoundList"></div>
-                    <div class="midi-note">
-                        機器がiPadなどほかの端末とつながっていると見つかりません。先にiPad側の接続を切ってください。
+                    <div class="midi-note-row">
+                        <label for="midiNoteInput">ノート番号
+                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">外部MIDI機器でも同じ番号に反応します（共通）。<br>音名の表記はアプリによって異なります（番号60をC3と表示するアプリとC4と表示するアプリがあります）。DropToneはこの画面と同じ表記（60=C4）です。</span></span>
+                        </label>
+                        <input type="number" id="midiNoteInput" min="0" max="127" value="61"
+                               oninput="updateMidiNoteName()">
+                        <span id="midiNoteName" class="midi-note-name"></span>
+                    </div>
+                    <div class="midi-note-row">
+                        <label>DropTone表記</label>
+                        <span id="midiDrumName" class="midi-note-name"></span>
+                    </div>
+                </div>
+
+                <div class="midi-group midi-ext-only" style="display:none;">
+                    <div class="midi-group-title">■ 外部MIDI設定
+                        <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">かんぷれ・インスタコードなど、BLE MIDIで演奏を送る楽器を最大2台つなげます。アームワンダの側から楽器へ接続しに行きます。</span></span>
+                    </div>
+                    <div id="midiExtSwitchNote" class="midi-note" style="display:none;">
+                        MIDIモードに切り替えると、外部MIDI機器を登録できます。
                     </div>
 
-                    <div class="midi-panel-title" style="margin-top:14px;">音を覚える</div>
-                    <button id="midiListenBtn" class="btn-cosmo-scan" onclick="toggleMidiListen()">聴く</button>
-                    <div class="midi-note-row" style="margin-top:8px;">
-                        <span id="midiLastText" class="midi-note-name">外部MIDI機器で鳴らした音がここに出ます</span>
-                        <button id="midiUseLastBtn" class="btn-small" onclick="useMidiLast()" disabled>この音にする</button>
+                    <div id="midiExtArea" style="display:none;">
+                        <div class="midi-sub-title">つなぐ機器</div>
+                        <div id="midiDevSlots"></div>
+                        <div class="form-row">
+                            <label for="midiTargetSlot">登録先</label>
+                            <select id="midiTargetSlot">
+                                <option value="1">スロット1</option>
+                                <option value="2">スロット2</option>
+                            </select>
+                        </div>
+                        <button id="midiScanBtn" class="btn-cosmo-scan" onclick="scanMidiDevices()">MIDI機器を探す</button>
+                        <div class="help-line">見つからないとき
+                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">機器がiPadなどほかの端末とつながっていると見つかりません。先にiPad側の接続を切ってください。</span></span>
+                        </div>
+                        <div id="midiFoundList"></div>
+
+                        <div class="midi-sub-title">音を覚える
+                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">「聴く」を押してから楽器を鳴らすと、届いた音（チャンネル・番号）が表示されます。「この音にする」で、反応する音（ノート番号・チャンネル）に入ります。</span></span>
+                        </div>
+                        <button id="midiListenBtn" class="btn-cosmo-scan" onclick="toggleMidiListen()">聴く</button>
+                        <div class="midi-note-row" style="margin-top:8px;">
+                            <span id="midiLastText" class="midi-note-name">外部MIDI機器で鳴らした音がここに出ます</span>
+                            <button id="midiUseLastBtn" class="btn-small" onclick="useMidiLast()" disabled>この音にする</button>
+                        </div>
                     </div>
-                </div>
-                <div id="midiExtSwitchNote" class="midi-note" style="display:none;">
-                    MIDIモードに切り替えると外部MIDI機器（かんぷれ・インスタコード等）を登録できます。
-                </div>
-                <div class="midi-note">
-                    アームが叩ける速さは毎秒3〜5回程度が上限です。ハイハットなど細かい刻みのパートには追従できません。<br>
-                    音名の表記はアプリによって異なります（番号60をC3と表示するアプリとC4と表示するアプリがあります）。DropToneは本画面と同じ表記（60=C4）なので、DropTone利用時は表記の食い違いはありません。
+
+                    <div class="midi-sub-title">反応する音</div>
+                    <div class="midi-note-row">
+                        <label><input type="checkbox" id="midiNoteAll" style="width:auto;" onchange="updateMidiNoteAll()"> すべての音</label>
+                        <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">チェックすると、ノート番号に関係なく、どの音でもアームが動きます。和音は1回の動きになります。</span></span>
+                    </div>
+                    <div class="form-row">
+                        <label for="midiChSelect">チャンネル
+                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">「すべて」はどのチャンネルでも反応します。かんぷれのドラムは10です。DropToneにも同じ設定が効きます。</span></span>
+                        </label>
+                        <select id="midiChSelect"></select>
+                    </div>
+
+                    <div class="midi-rel-only" style="display:none;">
+                        <div class="chip-row"><label>戻り方
+                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">かんぷれなど、指を離しても音を止める合図がすぐ来ない機器では「時間で戻る」を選んでください。鳴った音ごとに1回叩いて戻ります。<br>戻るまでの時間は、アームが振り切るまでの時間より短くはなりません（EyeMoTのタイマーと同じ）。</span></span>
+                        </label>
+                            <div class="chip-group" id="midiRel_group"></div>
+                            <input type="hidden" id="midiRel" value="0"></div>
+                        <div class="chip-row" id="midiTmsRow" style="display:none;"><label>戻るまで</label>
+                            <div class="chip-group" id="midiTms_group"></div>
+                            <input type="hidden" id="midiTms" value="0"></div>
+                    </div>
+                    <div id="midiRelWarn" class="midi-note" style="display:none;">
+                        戻り方が「時間で戻る」になっていますが、アーム制御側のファームが対応していないため、このままではMIDIでアームが動きません。「設定を反映」を押すと「音の長さに合わせる」に戻ります。
+                    </div>
                 </div>
             </div>
 
@@ -620,6 +665,8 @@
                 midiModeSupported = false;
                 cosmoModeSupported = false;
                 midiExtSupported = false;
+                midiLoadedRel = null;
+                caps = 0;   // 次の機器で版の応答が来るまで、前の機器の機能で表示しない
                 midiListening = false;
                 renderMidiListen();
                 document.getElementById("midiFoundList").innerHTML = "";
@@ -737,6 +784,7 @@
             const midiExtActive = midiExtSupported && bleMode === 2;
             document.getElementById('midiExtArea').style.display = midiExtActive ? 'block' : 'none';
             document.getElementById('midiExtSwitchNote').style.display = (midiExtSupported && !midiExtActive) ? 'block' : 'none';
+            updateMidiRelVisibility();
             renderMidiListen();
         }
 
@@ -791,7 +839,10 @@
             }
             if (msg.startsWith('#AMOMIDICFGRES:')) {
                 const parts = msg.slice(15, -1).split(',');
-                parseMidiCfg(parseInt(parts[0], 10), parts[1] || 'AMOS1ON', parseInt(parts[2], 10) || 0);
+                midiLoadedRel = parts.length >= 5
+                    ? { rel: parseInt(parts[3], 10) || 0, ms: parseInt(parts[4], 10) || 0 } : null;
+                parseMidiCfg(parseInt(parts[0], 10), parts[1] || 'AMOS1ON', parseInt(parts[2], 10) || 0,
+                             parseInt(parts[3], 10) || 0, parseInt(parts[4], 10) || 0);
                 log("MIDI設定読込: note=" + parts[0] + " cmd=" + parts[1] + " ch=" + (parts[2] || '0'));
                 return;
             }
@@ -989,6 +1040,7 @@
         function selectChip(id, idx) {
             document.getElementById(id).value = PICKER_OPTS[id][idx].v;
             renderChips(id);
+            if (id === 'midiRel') updateMidiRelVisibility();
             updateUI();
         }
 
@@ -1122,6 +1174,25 @@
         const MIDI_NOTE_ALL = 128;
         PICKER_OPTS.midiMode = PICKER_OPTS.fs_mode;
         PICKER_OPTS.midiDir  = PICKER_OPTS.fs_dir;
+        PICKER_OPTS.midiRel  = [{v:'0',l:'音の長さに合わせる'},{v:'1',l:'時間で戻る'}];
+        PICKER_OPTS.midiTms  = [{v:'0',l:'最短'},{v:'200',l:'200ms'},{v:'300',l:'300ms'},{v:'500',l:'500ms'}];
+
+        // 時間で戻るは、BLE側(MIDI拡張)とアーム制御MCU(#AMOVERRES caps bit3=一定時間ON命令)の両方が対応しているときだけ使える
+        function midiPulseSupported() { return midiExtSupported && (caps & 0x08) !== 0; }
+
+        // 機器に保存されている戻り方（#AMOMIDICFGRES が5フィールドのときだけ。無ければ null）
+        let midiLoadedRel = null;
+
+        // M5StampのBTリレーモードでは版の応答をBLEモジュール自身が返すので、アーム制御MCUが対応しているか分からない
+        function midiPulseUnknown() { return bleMode === 1 && (caps & 0x08) === 0; }
+
+        function updateMidiRelVisibility() {
+            const ok = midiPulseSupported();
+            document.querySelectorAll('.midi-rel-only').forEach(el => { el.style.display = ok ? '' : 'none'; });
+            document.getElementById('midiTmsRow').style.display = (ok && document.getElementById('midiRel').value === '1') ? '' : 'none';
+            const stale = midiExtSupported && !ok && !midiPulseUnknown() && midiLoadedRel && midiLoadedRel.rel === 1;
+            document.getElementById('midiRelWarn').style.display = stale ? '' : 'none';
+        }
 
         function renderMidiChOptions() {
             const sel = document.getElementById('midiChSelect');
@@ -1138,13 +1209,17 @@
             document.getElementById('midiDrumSelect').disabled = all;
         }
 
-        function parseMidiCfg(note, cmd, ch) {
+        function parseMidiCfg(note, cmd, ch, rel, ms) {
             const all = note === MIDI_NOTE_ALL;
             document.getElementById('midiNoteAll').checked = all;
             if (!all) document.getElementById('midiNoteInput').value = note;
             document.getElementById('midiChSelect').value = String(ch >= 0 && ch <= 16 ? ch : 0);
             setSelectVal('midiMode', cmd.startsWith('AMOR1') ? 'AMOR1' : 'AMOS1');
             setSelectVal('midiDir',  cmd.endsWith('REV') ? 'REV' : 'ON');
+            setSelectVal('midiRel',  rel === 1 ? '1' : '0');
+            // 選択肢に無い時間（コマンドで直接設定した値）もそのまま持ち、保存で黙って書き換えない
+            setSelectVal('midiTms', String(ms >= 0 ? ms : 0));
+            updateMidiRelVisibility();
             updateMidiNoteAll();
             updateMidiNoteName();
         }
@@ -1518,10 +1593,17 @@
                 const cmd = document.getElementById('midiMode').value + dir;
                 const ch = midiExtSupported ? parseInt(document.getElementById('midiChSelect').value, 10) || 0 : 0;
                 if (willSwitch && !confirm('MIDIモードに切り替えます。\nデバイスが再起動されます。よろしいですか？')) return;
-                await sendCommand('#AMOMIDICFG:' + note + ',' + cmd + (midiExtSupported ? ',' + ch : '') + '!');
+                // 戻り方は、BLE側とアーム制御MCUの両方が対応しているときだけ送る（古いNanoは一定時間ON命令を知らない）。
+                // 対応が分からないBTリレーモードからの切替では、保存済みの戻り方をそのまま送り直して消さない
+                const pulse = midiPulseSupported();
+                const keep = !pulse && midiExtSupported && midiPulseUnknown() && midiLoadedRel !== null;
+                const rel = pulse ? parseInt(document.getElementById('midiRel').value, 10) || 0 : keep ? midiLoadedRel.rel : 0;
+                const tms = pulse ? parseInt(document.getElementById('midiTms').value, 10) || 0 : keep ? midiLoadedRel.ms : 0;
+                await sendCommand('#AMOMIDICFG:' + note + ',' + cmd + (midiExtSupported ? ',' + ch : '') +
+                                  (pulse || keep ? ',' + rel + ',' + tms : '') + '!');
                 amoLog('settings_save_midi', Object.assign(amoCtx(), {
                     note: note, cmd: cmd, ch: ch, note_all: noteAll,
-                    ext_count: midiDevSlots.filter(s => s.addr).length,
+                    ext_count: midiDevSlots.filter(s => s.addr).length, rel: rel, tms: tms,
                 }));
                 if (willSwitch) {
                     await new Promise(r => setTimeout(r, 300));
@@ -1590,6 +1672,27 @@
                 log("コマンド送信エラー: " + cmd + " (" + e + ")");
             }
         }
+
+        // 「?」の説明が画面の左右からはみ出さないよう、開くたびに位置と幅を画面に合わせる
+        function fitHelpPop(tip) {
+            if (!tip) return;
+            const pop = tip.querySelector('.help-pop');
+            const margin = 12;
+            const width = Math.min(280, window.innerWidth - margin * 2);
+            const r = tip.getBoundingClientRect();
+            let left = -10;
+            if (r.left + left + width > window.innerWidth - margin) left = window.innerWidth - margin - width - r.left;
+            if (r.left + left < margin) left = margin - r.left;
+            pop.style.maxWidth = width + 'px';
+            pop.style.left = left + 'px';
+        }
+        ['mouseover', 'focusin'].forEach(t => document.addEventListener(t, e => {
+            fitHelpPop(e.target.closest && e.target.closest('.help-tip'));
+        }));
+        // 「?」はラベルの中にあるため、押したときにラベルの働き（入力欄へのフォーカス）で説明が閉じないようにする
+        document.addEventListener('click', e => {
+            if (e.target.closest && e.target.closest('.help-tip')) e.preventDefault();
+        });
 
         renderAllChips();
         renderAoChips();
