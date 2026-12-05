@@ -31,7 +31,7 @@
         .btn-midi-save { background-color: #16a085; width: 100%; margin-top: 12px; }
         .btn-midi-save:hover { background-color: #117a65; }
         .midi-panel { border-top: 1px solid #eee; margin-top: 12px; padding-top: 12px; }
-        .midi-panel-title { font-size: 0.88rem; font-weight: bold; color: #555; margin-bottom: 10px; }
+        .midi-panel-title { display: flex; align-items: center; gap: 6px; font-size: 0.88rem; font-weight: bold; color: #555; margin-bottom: 10px; }
         .midi-note-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
         .midi-note-row input { width: 90px; padding: 6px; font-size: 1rem; }
         .midi-note-name { font-size: 0.85rem; color: #666; }
@@ -97,7 +97,8 @@
         .mode-badge-ao { background: #d4edda; color: #155724; }
         .mode-badge-fs { background: #e8d5f5; color: #5b2c7b; }
         .bt-relay-panel { border-top: 1px solid #eee; margin-top: 12px; padding-top: 12px; }
-        .bt-relay-panel-title { font-size: 0.88rem; font-weight: bold; color: #555; margin-bottom: 10px; }
+        .bt-relay-panel-title { display: flex; align-items: center; gap: 6px; font-size: 0.88rem; font-weight: bold; color: #555; margin-bottom: 10px; }
+        .panel-plain { font-size: 0.85rem; color: #666; }
         .relay-note { font-size: 0.78rem; color: #155724; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 4px; padding: 8px 10px; margin-top: 10px; line-height: 1.5; }
         #logArea { margin-top: 20px; font-size: 11px; color: #666; background: #e9ecef; padding: 10px; border-radius: 4px; height: 80px; overflow-y: scroll; font-family: monospace; margin-bottom: 20px; }
         .info-section { font-size: 0.8rem; color: #666; background: #fff; border-radius: 8px; padding: 12px 15px; margin-bottom: 15px; border: 1px solid #e0e0e0; }
@@ -246,10 +247,10 @@
 
             <!-- ArmOneDaモード パネル -->
             <div id="modePanel0" class="bt-relay-panel">
-                <div class="bt-relay-panel-title">ArmOneDaモード</div>
-                <div class="relay-note">
-                    本モードに切り替えると、アームワンダAIR専用のBLE通信機能（スマホ/PC操作コントローラアプリで使用）が使える様になります。設定項目はありません。
+                <div class="bt-relay-panel-title">ArmOneDaモード
+                    <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">このモードに切り替えると、アームワンダAIR専用のBLE通信機能（スマホ/PC操作コントローラアプリで使用）が使えるようになります。</span></span>
                 </div>
+                <div class="panel-plain">設定項目はありません。</div>
             </div>
 
             <!-- BT Relay(顔スイッチ)モード パネル -->
@@ -371,14 +372,17 @@
 
             <!-- Cosmoモード パネル -->
             <div id="modePanel3" class="midi-panel" style="display:none;">
-                <div class="midi-panel-title">Cosmo設定（最大2台）</div>
+                <div class="midi-panel-title">Cosmo設定（最大2台）
+                    <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">Filisia Cosmo（BLEスイッチ）を最大2台つなげます。スロットごとに、押したときのアームの動き・Cosmoの色・感度を決めます。<br>「光る」を押している間、そのCosmoが点滅して、本人に押す場所を教えます。</span></span>
+                </div>
                 <div id="cosmoSwitchNote" class="relay-note" style="display:none;">
-                    まだCosmoモードになっていません。下の「設定を反映」を押してCosmoモードに切り替えてください（デバイスが再起動します）。<br>
-                    再起動後にこの画面へ再接続すると、Cosmoの登録や色・感度の設定ができるようになります。
+                    まだCosmoモードになっていません。下の「設定を反映」で切り替えてから（デバイスが再起動します）この画面へ再接続すると、Cosmoを登録できます。
                 </div>
                 <div id="cosmoConfigArea">
                 <div id="cosmoSlots"></div>
-                <div class="midi-panel-title" style="margin-top:14px;">Cosmoを探して登録</div>
+                <div class="midi-panel-title" style="margin-top:14px;">Cosmoを探して登録
+                    <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">「光らせる」を押すと、そのCosmoが登録先スロットの色で3回点滅します。手元のCosmoかどうか確かめてから登録してください。<br>見つからないときは、Cosmoの電源と、iPadのCosmoアプリと接続していないかを確認してください。</span></span>
+                </div>
                 <div id="cosmoScanArea">
                     <div class="form-row">
                         <label for="cosmoTargetSlot">登録先</label>
@@ -389,10 +393,6 @@
                     </div>
                     <button id="cosmoScanBtn" class="btn-cosmo-scan" onclick="scanCosmo()">Cosmoを探す</button>
                     <div id="cosmoFoundList"></div>
-                </div>
-                <div class="midi-note">
-                    「光らせる」を押すと、そのCosmoが登録先スロットの色で3回点滅します。手元のCosmoかどうか確かめてから登録してください。<br>
-                    Cosmoが見つからないときは、Cosmoの電源と、iPadのCosmoアプリと接続していないかを確認してください。
                 </div>
                 </div>
             </div>
