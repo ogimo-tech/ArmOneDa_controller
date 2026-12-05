@@ -57,7 +57,26 @@
         .midi-group { border-top: 1px dashed #ddd; margin-top: 14px; padding-top: 12px; }
         .midi-group-title { display: flex; align-items: center; gap: 6px; font-size: 0.92rem; font-weight: bold; color: #333; margin-bottom: 10px; }
         .midi-sub-title { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: bold; color: #555; margin: 14px 0 8px; }
-        .help-line { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #666; margin-top: 6px; }
+        .btn-scan-inline { margin-left: auto; background-color: #1a5fa8; font-weight: bold; }
+        .btn-scan-inline:hover { background-color: #154d88; }
+        .midi-adv { margin-top: 14px; border-top: 1px dashed #ddd; padding-top: 10px; }
+        .midi-adv summary { cursor: pointer; font-size: 0.85rem; font-weight: bold; color: #555; padding: 8px 0; min-height: 44px; display: flex; align-items: center; gap: 8px; list-style: none; }
+        .midi-adv summary::-webkit-details-marker { display: none; }
+        .midi-adv summary::before { content: "▶"; font-size: 0.7rem; color: #555; }
+        .midi-adv[open] summary::before { content: "▼"; }
+        .midi-adv-now { font-weight: normal; color: #666; font-size: 0.8rem; }
+        .midi-cur { font-size: 0.88rem; color: #333; background: #f0f4ff; border: 1px solid #c8d8f0; border-radius: 6px; padding: 8px 10px; line-height: 1.5; }
+        .midi-cur b { color: #0056b3; }
+        .midi-cur-pending { display: block; color: #856404; font-size: 0.8rem; margin-top: 2px; }
+        .midi-heard-head { font-size: 0.8rem; color: #555; margin: 10px 0 6px; }
+        .midi-heard { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+        .midi-heard-empty { font-size: 0.82rem; color: #666; }
+        /* 聴いた音は設定のチップ(青)と見分けるため、黄色系の角丸タグにする */
+        .midi-heard-chip { background: #fff7dc; color: #5c4400; border: 1px solid #e3c063; border-radius: 6px; padding: 5px 10px; min-height: 36px; font-size: 0.85rem; font-weight: bold; display: inline-flex; align-items: center; gap: 6px; }
+        .midi-heard-chip:hover { background: #ffedb3; }
+        .midi-heard-chip.active { background: #ffd54f; color: #3d2e00; border-color: #b8860b; box-shadow: inset 0 0 0 1px #b8860b; }
+        .midi-heard-note { font-size: 0.9rem; }
+        .midi-heard-count { font-weight: normal; font-size: 0.75rem; opacity: 0.85; }
         /* 説明は「?」に重ねる（タッチ端末ではタップ）と出す。タップでも開けるよう tabindex で focus を受ける */
         .help-tip { position: relative; display: inline-flex; vertical-align: middle; padding: 5px; margin: -5px; cursor: help; outline: none; touch-action: manipulation; }
         .help-icon { width: 22px; height: 22px; border-radius: 50%; background: #6c757d; color: #fff; font-size: 0.78rem; font-weight: bold; display: inline-flex; align-items: center; justify-content: center; }
@@ -299,7 +318,7 @@
                             <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">外部MIDI機器でも同じ番号に反応します（共通）。<br>音名の表記はアプリによって異なります（番号60をC3と表示するアプリとC4と表示するアプリがあります）。DropToneはこの画面と同じ表記（60=C4）です。</span></span>
                         </label>
                         <input type="number" id="midiNoteInput" min="0" max="127" value="61"
-                               oninput="updateMidiNoteName()">
+                               oninput="updateMidiNoteName(); updateMidiCurText()">
                         <span id="midiNoteName" class="midi-note-name"></span>
                     </div>
                     <div class="midi-note-row">
@@ -317,7 +336,10 @@
                     </div>
 
                     <div id="midiExtArea" style="display:none;">
-                        <div class="midi-sub-title">つなぐ機器</div>
+                        <div class="midi-sub-title">つなぐ機器
+                            <button id="midiScanBtn" class="btn-small btn-scan-inline" onclick="scanMidiDevices()">MIDI機器を探す</button>
+                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">［MIDI機器を探す］で近くの機器を一覧にし、［登録］で登録先のスロットに入れます。<br>機器がiPadなどほかの端末とつながっていると見つかりません。先にiPad側の接続を切ってください。</span></span>
+                        </div>
                         <div id="midiDevSlots"></div>
                         <div class="form-row">
                             <label for="midiTargetSlot">登録先</label>
@@ -326,47 +348,41 @@
                                 <option value="2">スロット2</option>
                             </select>
                         </div>
-                        <button id="midiScanBtn" class="btn-cosmo-scan" onclick="scanMidiDevices()">MIDI機器を探す</button>
-                        <div class="help-line">見つからないとき
-                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">機器がiPadなどほかの端末とつながっていると見つかりません。先にiPad側の接続を切ってください。</span></span>
-                        </div>
                         <div id="midiFoundList"></div>
 
                         <div class="midi-sub-title">音を覚える
-                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">「聴く」を押してから楽器を鳴らすと、届いた音（チャンネル・番号）が表示されます。「この音にする」で、反応する音（ノート番号・チャンネル）に入ります。</span></span>
+                            <button id="midiListenBtn" class="btn-small btn-scan-inline" onclick="toggleMidiListen()">聴く</button>
+                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">「聴く」を押してから楽器を鳴らすと、届いた音が一覧になります（同時に鳴った音も全部、鳴った回数つき）。一覧の音を押すと反応する音（ノート番号・チャンネル）に入り、「設定を反映」で登録されます。</span></span>
                         </div>
-                        <button id="midiListenBtn" class="btn-cosmo-scan" onclick="toggleMidiListen()">聴く</button>
-                        <div class="midi-note-row" style="margin-top:8px;">
-                            <span id="midiLastText" class="midi-note-name">外部MIDI機器で鳴らした音がここに出ます</span>
-                            <button id="midiUseLastBtn" class="btn-small" onclick="useMidiLast()" disabled>この音にする</button>
-                        </div>
-                    </div>
-
-                    <div class="midi-sub-title">反応する音</div>
-                    <div class="midi-note-row">
-                        <label><input type="checkbox" id="midiNoteAll" style="width:auto;" onchange="updateMidiNoteAll()"> すべての音</label>
-                        <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">チェックすると、ノート番号に関係なく、どの音でもアームが動きます。和音は1回の動きになります。</span></span>
-                    </div>
-                    <div class="form-row">
-                        <label for="midiChSelect">チャンネル
-                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">「すべて」はどのチャンネルでも反応します。かんぷれのドラムは10です。DropToneにも同じ設定が効きます。</span></span>
-                        </label>
-                        <select id="midiChSelect"></select>
+                        <div id="midiCurText" class="midi-cur"></div>
+                        <div class="midi-heard-head">聴いた音（押すとその音にします）</div>
+                        <div id="midiHeardList" class="midi-heard"></div>
                     </div>
 
                     <div class="midi-rel-only" style="display:none;">
                         <div class="chip-row"><label>戻り方
-                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">かんぷれなど、指を離しても音を止める合図がすぐ来ない機器では「時間で戻る」を選んでください。鳴った音ごとに1回叩いて戻ります。<br>戻るまでの時間は、アームが振り切るまでの時間より短くはなりません（EyeMoTのタイマーと同じ）。</span></span>
+                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">かんぷれなど、指を離しても音を止める合図がすぐ来ない機器では「時間で戻る」を選んでください。鳴った音ごとに1回叩き、アームが振り切ったらすぐ戻ります（EyeMoTのタイマーと同じ最短の時間）。</span></span>
                         </label>
                             <div class="chip-group" id="midiRel_group"></div>
                             <input type="hidden" id="midiRel" value="0"></div>
-                        <div class="chip-row" id="midiTmsRow" style="display:none;"><label>戻るまで</label>
-                            <div class="chip-group" id="midiTms_group"></div>
-                            <input type="hidden" id="midiTms" value="0"></div>
                     </div>
                     <div id="midiRelWarn" class="midi-note" style="display:none;">
                         戻り方が「時間で戻る」になっていますが、アーム制御側のファームが対応していないため、このままではMIDIでアームが動きません。「設定を反映」を押すと「音の長さに合わせる」に戻ります。
                     </div>
+
+                    <details id="midiAdv" class="midi-adv">
+                        <summary>詳しい設定 <span id="midiAdvSummary" class="midi-adv-now"></span></summary>
+                        <div class="midi-note-row">
+                            <label><input type="checkbox" id="midiNoteAll" style="width:auto;" onchange="updateMidiNoteAll()"> すべての音</label>
+                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">チェックすると、ノート番号に関係なく、どの音でもアームが動きます。和音は1回の動きになります。</span></span>
+                        </div>
+                        <div class="form-row">
+                            <label for="midiChSelect">チャンネル
+                                <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">「すべて」はどのチャンネルでも反応します。かんぷれのドラムは10です。DropToneにも同じ設定が効きます。</span></span>
+                            </label>
+                            <select id="midiChSelect" onchange="updateMidiAdvSummary()"></select>
+                        </div>
+                    </details>
                 </div>
             </div>
 
@@ -666,8 +682,12 @@
                 cosmoModeSupported = false;
                 midiExtSupported = false;
                 midiLoadedRel = null;
+                midiSavedSound = null;
+                midiPendingSound = null;
                 caps = 0;   // 次の機器で版の応答が来るまで、前の機器の機能で表示しない
                 midiListening = false;
+                midiHeard.clear();
+                renderMidiHeard();
                 renderMidiListen();
                 document.getElementById("midiFoundList").innerHTML = "";
                 bleModeExpanded = false;
@@ -843,6 +863,8 @@
                     ? { rel: parseInt(parts[3], 10) || 0, ms: parseInt(parts[4], 10) || 0 } : null;
                 parseMidiCfg(parseInt(parts[0], 10), parts[1] || 'AMOS1ON', parseInt(parts[2], 10) || 0,
                              parseInt(parts[3], 10) || 0, parseInt(parts[4], 10) || 0);
+                midiSavedSound = midiFormSound();
+                updateMidiCurText();
                 log("MIDI設定読込: note=" + parts[0] + " cmd=" + parts[1] + " ch=" + (parts[2] || '0'));
                 return;
             }
@@ -883,6 +905,11 @@
                 return;
             }
             if (msg.startsWith('#AMOMIDICFGOK!')) {
+                if (midiPendingSound) {
+                    midiSavedSound = midiPendingSound;
+                    midiPendingSound = null;
+                    updateMidiCurText();
+                }
                 log("MIDI設定 保存完了");
                 return;
             }
@@ -1144,6 +1171,7 @@
             if (!sel.value) return;
             document.getElementById('midiNoteInput').value = sel.value;
             updateMidiNoteName();
+            updateMidiCurText();
         }
 
         function updateMidiNoteName() {
@@ -1174,8 +1202,8 @@
         const MIDI_NOTE_ALL = 128;
         PICKER_OPTS.midiMode = PICKER_OPTS.fs_mode;
         PICKER_OPTS.midiDir  = PICKER_OPTS.fs_dir;
-        PICKER_OPTS.midiRel  = [{v:'0',l:'音の長さに合わせる'},{v:'1',l:'時間で戻る'}];
-        PICKER_OPTS.midiTms  = [{v:'0',l:'最短'},{v:'200',l:'200ms'},{v:'300',l:'300ms'},{v:'500',l:'500ms'}];
+        // 時間で戻るは「最短」（アームが振り切ったら戻る＝ms 0）だけにした。ファームはmsの指定も受け付ける
+        PICKER_OPTS.midiRel  = [{v:'0',l:'音の長さに合わせる'},{v:'1',l:'時間で戻る',sub:'(振り切ったら戻る)'}];
 
         // 時間で戻るは、BLE側(MIDI拡張)とアーム制御MCU(#AMOVERRES caps bit3=一定時間ON命令)の両方が対応しているときだけ使える
         function midiPulseSupported() { return midiExtSupported && (caps & 0x08) !== 0; }
@@ -1189,7 +1217,6 @@
         function updateMidiRelVisibility() {
             const ok = midiPulseSupported();
             document.querySelectorAll('.midi-rel-only').forEach(el => { el.style.display = ok ? '' : 'none'; });
-            document.getElementById('midiTmsRow').style.display = (ok && document.getElementById('midiRel').value === '1') ? '' : 'none';
             const stale = midiExtSupported && !ok && !midiPulseUnknown() && midiLoadedRel && midiLoadedRel.rel === 1;
             document.getElementById('midiRelWarn').style.display = stale ? '' : 'none';
         }
@@ -1207,6 +1234,57 @@
             const all = document.getElementById('midiNoteAll').checked;
             document.getElementById('midiNoteInput').disabled = all;
             document.getElementById('midiDrumSelect').disabled = all;
+            updateMidiAdvSummary();
+        }
+
+        // 詳しい設定は畳んでおくが、既定と違う値が効いているときは開いて見せる（気づかずに鳴らない、を防ぐ）
+        function updateMidiAdvSummary() {
+            const ch = document.getElementById('midiChSelect').value;
+            const all = document.getElementById('midiNoteAll').checked;
+            document.getElementById('midiAdvSummary').textContent =
+                '（チャンネル ' + (ch === '0' ? 'すべて' : ch) + (all ? '・すべての音' : '') + '）';
+            if (ch !== '0' || all) document.getElementById('midiAdv').open = true;
+            updateMidiCurText();
+        }
+
+        // 機器に登録されている反応する音（#AMOMIDICFGRES で読んだ値、または保存できた値）。画面で変えて未保存なら併記する
+        let midiSavedSound = null;
+        let midiPendingSound = null;
+
+        function midiFormSound() {
+            return {
+                all: document.getElementById('midiNoteAll').checked,
+                note: parseInt(document.getElementById('midiNoteInput').value, 10),
+                ch: parseInt(document.getElementById('midiChSelect').value, 10) || 0,
+            };
+        }
+
+        function midiSoundLabel(s) {
+            const note = s.all ? 'すべての音' : (s.note >= 0 && s.note <= 127 ? noteLabel(s.note) : '—');
+            return note + '・' + (s.ch === 0 ? '全チャンネル' : 'チャンネル ' + s.ch);
+        }
+
+        function midiSameSound(a, b) {
+            return a.all === b.all && a.ch === b.ch && (a.all || a.note === b.note);
+        }
+
+        function updateMidiCurText() {
+            const el = document.getElementById('midiCurText');
+            if (!el) return;
+            const form = midiFormSound();
+            const saved = midiSavedSound || form;
+            el.textContent = '';
+            el.append('登録中の音：');
+            const b = document.createElement('b');
+            b.textContent = midiSoundLabel(saved);
+            el.append(b);
+            if (midiSavedSound && !midiSameSound(midiSavedSound, form)) {
+                const p = document.createElement('span');
+                p.className = 'midi-cur-pending';
+                p.textContent = '変更あり：' + midiSoundLabel(form) + '（「設定を反映」で登録）';
+                el.append(p);
+            }
+            renderMidiHeard();
         }
 
         function parseMidiCfg(note, cmd, ch, rel, ms) {
@@ -1217,8 +1295,6 @@
             setSelectVal('midiMode', cmd.startsWith('AMOR1') ? 'AMOR1' : 'AMOS1');
             setSelectVal('midiDir',  cmd.endsWith('REV') ? 'REV' : 'ON');
             setSelectVal('midiRel',  rel === 1 ? '1' : '0');
-            // 選択肢に無い時間（コマンドで直接設定した値）もそのまま持ち、保存で黙って書き換えない
-            setSelectVal('midiTms', String(ms >= 0 ? ms : 0));
             updateMidiRelVisibility();
             updateMidiNoteAll();
             updateMidiNoteName();
@@ -1229,7 +1305,6 @@
                                 ['接続したが受信できない', 'cosmo-state-wait']];
         const midiDevSlots = [{ addr: '', name: '', state: 0 }, { addr: '', name: '', state: 0 }];
         let midiListening = false;
-        let midiLast = null;
 
         function renderMidiDevSlots() {
             const box = document.getElementById('midiDevSlots');
@@ -1334,26 +1409,65 @@
 
         async function toggleMidiListen() {
             midiListening = !midiListening;
+            if (midiListening) { midiHeard.clear(); renderMidiHeard(); }
             renderMidiListen();
             await sendCommand('#AMOMIDILISTEN:' + (midiListening ? 1 : 0) + '!');
         }
 
+        // 聴いた音（チャンネル×番号ごとに回数）。和音やリズムで同時に届く音も全部並べ、多く鳴った順に出す
+        const MIDI_HEARD_MAX = 10;
+        const midiHeard = new Map();
+        let midiHeardSeq = 0;
+
         function showMidiLast(src, ch, note) {
             if (!(ch >= 1 && ch <= 16 && note >= 0 && note <= 127)) return;
-            midiLast = { ch, note };
-            const from = src === 0 ? 'iPad等' : 'スロット' + src;
-            document.getElementById('midiLastText').textContent = '最後の音: ' + from + ' / ch' + ch + ' / ' + noteLabel(note);
-            document.getElementById('midiUseLastBtn').disabled = false;
+            const key = ch + ':' + note;
+            const h = midiHeard.get(key) || { ch, note, count: 0, seq: 0 };
+            h.count++;
+            h.seq = ++midiHeardSeq;
+            midiHeard.set(key, h);
+            renderMidiHeard();
         }
 
-        function useMidiLast() {
-            if (!midiLast) return;
+        function renderMidiHeard() {
+            const box = document.getElementById('midiHeardList');
+            box.innerHTML = '';
+            if (midiHeard.size === 0) {
+                const e = document.createElement('span');
+                e.className = 'midi-heard-empty';
+                e.textContent = midiListening ? '楽器を鳴らしてください…' : '「聴く」を押してから楽器を鳴らすと、ここに出ます';
+                box.append(e);
+                return;
+            }
+            const form = midiFormSound();
+            [...midiHeard.values()]
+                .sort((a, b) => b.count - a.count || b.seq - a.seq)
+                .slice(0, MIDI_HEARD_MAX)
+                .forEach(h => {
+                    const active = !form.all && form.note === h.note && form.ch === h.ch;
+                    const btn = document.createElement('button');
+                    btn.className = 'midi-heard-chip' + (active ? ' active' : '');
+                    const mark = document.createElement('span');
+                    mark.className = 'midi-heard-note';
+                    mark.textContent = active ? '✓' : '♪';
+                    btn.append(mark, noteLabel(h.note) + '・ch' + h.ch);
+                    const n = document.createElement('span');
+                    n.className = 'midi-heard-count';
+                    n.textContent = '×' + h.count;
+                    btn.append(n);
+                    btn.onclick = () => useMidiHeard(h.ch, h.note);
+                    box.append(btn);
+                });
+        }
+
+        function useMidiHeard(ch, note) {
             document.getElementById('midiNoteAll').checked = false;
-            document.getElementById('midiNoteInput').value = midiLast.note;
-            document.getElementById('midiChSelect').value = String(midiLast.ch);
+            document.getElementById('midiNoteInput').value = note;
+            document.getElementById('midiChSelect').value = String(ch);
             updateMidiNoteAll();
             updateMidiNoteName();
-            log('反応する音を ch' + midiLast.ch + ' / ' + noteLabel(midiLast.note) + ' にしました（「設定を反映」で保存）');
+            renderMidiHeard();
+            log('反応する音を ch' + ch + ' / ' + noteLabel(note) + ' にしました（「設定を反映」で保存）');
         }
 
         // ───── Cosmo ─────
@@ -1592,13 +1706,14 @@
                 const dir = midiExtSupported ? document.getElementById('midiDir').value : 'ON';
                 const cmd = document.getElementById('midiMode').value + dir;
                 const ch = midiExtSupported ? parseInt(document.getElementById('midiChSelect').value, 10) || 0 : 0;
+                midiPendingSound = { all: noteAll, note: parseInt(document.getElementById('midiNoteInput').value, 10), ch: ch };
                 if (willSwitch && !confirm('MIDIモードに切り替えます。\nデバイスが再起動されます。よろしいですか？')) return;
                 // 戻り方は、BLE側とアーム制御MCUの両方が対応しているときだけ送る（古いNanoは一定時間ON命令を知らない）。
                 // 対応が分からないBTリレーモードからの切替では、保存済みの戻り方をそのまま送り直して消さない
                 const pulse = midiPulseSupported();
                 const keep = !pulse && midiExtSupported && midiPulseUnknown() && midiLoadedRel !== null;
                 const rel = pulse ? parseInt(document.getElementById('midiRel').value, 10) || 0 : keep ? midiLoadedRel.rel : 0;
-                const tms = pulse ? parseInt(document.getElementById('midiTms').value, 10) || 0 : keep ? midiLoadedRel.ms : 0;
+                const tms = keep ? midiLoadedRel.ms : 0;
                 await sendCommand('#AMOMIDICFG:' + note + ',' + cmd + (midiExtSupported ? ',' + ch : '') +
                                   (pulse || keep ? ',' + rel + ',' + tms : '') + '!');
                 amoLog('settings_save_midi', Object.assign(amoCtx(), {
@@ -1698,7 +1813,9 @@
         renderAoChips();
         renderDrumPicker();
         renderMidiChOptions();
+        updateMidiAdvSummary();
         renderMidiDevSlots();
+        renderMidiHeard();
         renderCosmoSlots();
         updateUI();
     </script>
