@@ -2,7 +2,7 @@
 
 アームワンダAIR (ArmOneDa AIR) は、重度肢体不自由のある子どもが楽器演奏を楽しめるよう開発されたアーム型演奏補助ロボットです。
 スイッチ操作でアームを動かし、鍵盤やシンバルなどを叩いて演奏します。
-BLE GATT を使ってスマートフォン・タブレットからアームの操作やスイッチ設定の変更が行えます。
+BLE GATT を使ってスマートフォン・タブレットからアームの操作が行えます。スイッチ設定の変更は、設定 WebApp から行います（設定を変えるコマンドは公開していません）。
 
 ---
 
@@ -43,8 +43,9 @@ BLE GATT を使ってスマートフォン・タブレットからアームの�
 
 ### コマンド一覧（アプリ → デバイス）
 
+<!-- api:commands -->
 | コマンド | 内容 |
-|---------|------|
+| --- | --- |
 | `#AMOS1ON!` | アーム1：単打 正転 ON |
 | `#AMOS1REV!` | アーム1：単打 逆転 ON |
 | `#AMOS1OFF!` | アーム1：単打 OFF |
@@ -57,18 +58,19 @@ BLE GATT を使ってスマートフォン・タブレットからアームの�
 | `#AMOH1OFF!` | アーム1：角度指定モード 解除 |
 | `#AMOA1OFF!` | アーム1：全入力リセット（AMOS1/AMOR1/AMOH1 すべて停止） |
 | `#AMOVERGET!` | ファームウェアバージョン取得要求 |
-| `#AMOCFGRESET!` | スイッチ設定を工場出荷値にリセット |
 | `#AMOARMMODEGET!` | 動き方モード（通常／無限回転）の取得要求（詳細は §4） |
+<!-- /api:commands -->
 
 ---
 
 ### レスポンス一覧（デバイス → アプリ、TX Characteristic Notify）
 
+<!-- api:responses -->
 | レスポンス | 内容 |
-|-----------|------|
+| --- | --- |
 | `#AMOVERRES:<version>,<caps>!` | ファームウェアバージョンと機能フラグ |
-| `#AMOCFGRESOK!` | 設定リセット完了通知 |
 | `#AMOARMMODERES:<m>!` | 動き方モード（0=通常／1=無限回転） |
+<!-- /api:responses -->
 
 ---
 
@@ -140,9 +142,9 @@ AMOS1 / AMOR1 / AMOH1 のすべての BLE 制御入力をリセットし、ア�
 
 ---
 
-## 4. 設定変更コマンド
+## 4. 情報の取得
 
-> **ファームウェア v1.2.0 以降が必要です。** 設定変更コマンドはレスポンスを TX Characteristic（Notify）で返します。旧バージョンでは使用できません。
+> **ファームウェア v1.2.0 以降が必要です。** この節のコマンドはレスポンスを TX Characteristic（Notify）で返します。旧バージョンでは使用できません。
 
 ### AMOVERGET — バージョン取得
 
@@ -165,33 +167,15 @@ AMOS1 / AMOR1 / AMOH1 のすべての BLE 制御入力をリセットし、ア�
 
 #### caps ビット定義
 
+<!-- api:caps -->
 | ビット | 値 | 機能 |
-|--------|-----|------|
+| --- | --- | --- |
 | bit0 | `0x01` | 連打速度可変ボリューム搭載（`ENABLE_RENDA_SPEED_ADJUST`） |
 | bit1 | `0x02` | EyeMoT 入力対応（`ENABLE_EYEMOT_INPUT`） |
 | bit5 | `0x20` | 動き方モード（無限回転）対応（`#AMOARMMODEGET`）。v1.6.2 以降、V2基板は v2.1.2 以降 |
+<!-- /api:caps -->
 
 > 表にないビットは、設定 WebApp 用の機能です。立っていても無視してください。
-
----
-
-### AMOCFGRESET — 設定リセット
-
-```
-#AMOCFGRESET!
-```
-
-SW1 / SW2 の設定を工場出荷値に戻し、EEPROM に保存します。
-完了後、LED が 2 回点滅し、`#AMOCFGRESOK!` を返します。
-
-#### 工場出荷値
-
-| | arm | mode | dir | op | timer_ms | speed_ms |
-|-|-----|------|-----|----|----------|---------|
-| SW1 | 3（両方） | 1（単打） | 0（正転） | 0（ダイレクト） | 1000 | 0（最速） |
-| SW2 | 3（両方） | 2（連打） | 0（正転） | 0（ダイレクト） | 0 | 0（最速） |
-
-リセットすると、動き方モードも通常に戻ります（v1.6.2 以降）。
 
 ---
 
@@ -277,8 +261,6 @@ function onNotify(event) {
   if (line.startsWith('#AMOVERRES:')) {
     const [version, caps] = line.slice(11, -1).split(',');
     console.log('Version:', version, 'Caps:', parseInt(caps));
-  } else if (line === '#AMOCFGRESOK!') {
-    console.log('Config reset complete');
   }
 }
 
