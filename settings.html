@@ -111,6 +111,7 @@
         .form-row .range-val { font-size: 0.85rem; font-weight: bold; color: #007bff; width: 60px; text-align: right; }
         .sub-field { margin-left: 15px; border-left: 3px solid #ddd; padding-left: 10px; }
         .disabled-row { opacity: 0.5; pointer-events: none; }
+        .rotate-note { font-size: 0.9rem; font-weight: bold; color: #0b5394; background: #eaf3ff; border: 1px solid #c8d8f0; padding: 8px 12px; border-radius: 6px; margin-bottom: 10px; }
         .hw-note { font-size: 0.8rem; color: #e67e22; background: #fff8e1; padding: 6px 10px; border-radius: 4px; margin-top: 4px; }
         .mode-badge { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 0.78rem; font-weight: bold; }
         .mode-badge-ao { background: #d4edda; color: #155724; }
@@ -163,9 +164,19 @@
 
         <div id="swControls" style="opacity:0.5;pointer-events:none;">
 
+        <!-- 動き方（v1は1.6以上、v2は2.1以上の本体だけ表示） -->
+        <div id="armModeSection" class="sw-section" style="display:none;">
+            <h2>動き方
+                <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">「無限回転」は連続回転サーボ（360度サーボ）を付けて、回転台や車輪を回すときに使います。止まっているときは90、スイッチ1で正回転（速さ：ボリューム1）、スイッチ2で逆回転（速さ：ボリューム2）。選ぶとすぐ本体に保存されます。</span></span>
+            </h2>
+            <div class="chip-group" id="armMode_group"></div>
+            <input type="hidden" id="armMode" value="0">
+        </div>
+
         <!-- SW1 -->
         <div class="sw-section">
             <h2>スイッチ1 設定</h2>
+            <div id="sw1_rotate_note" class="rotate-note" style="display:none;">正回転（速さ：ボリューム1）</div>
             <div class="form-row" style="display:none;">
                 <label>対象アーム</label>
                 <select id="sw1_arm">
@@ -210,6 +221,7 @@
         <!-- SW2 -->
         <div class="sw-section">
             <h2>スイッチ2 設定</h2>
+            <div id="sw2_rotate_note" class="rotate-note" style="display:none;">逆回転（速さ：ボリューム2）</div>
             <div class="form-row" style="display:none;">
                 <label>対象アーム</label>
                 <select id="sw2_arm">
@@ -685,6 +697,9 @@
                 midiSavedSound = null;
                 midiPendingSound = null;
                 caps = 0;   // 次の機器で版の応答が来るまで、前の機器の機能で表示しない
+                clearTimeout(armModeTimer);
+                updateArmModeVisibility();
+                updateUI();
                 midiListening = false;
                 midiHeard.clear();
                 renderMidiHeard();
@@ -822,11 +837,13 @@
                 if (!bleConnectLogged) { bleConnectLogged = true; amoLog('ble_connect', amoCtx()); }
                 document.getElementById("versionText").textContent = "ver." + parts[0];
                 updateBleMode();
+                updateArmModeVisibility();
                 updateUI();
                 updateAutoOffVisibility();
                 // 各コマンドを個別にcatchし、1つが失敗しても後続の初期化コマンドを止めない
                 // (UIが一部だけ初期化された状態で止まるのを防ぐ)。
                 await sendCommandSafe('#AMOCFGGET!');
+                if (armModeSupported()) await sendCommandSafe('#AMOARMMODEGET!');
                 await sendCommandSafe('#AMOFSCMDGET!');
                 if (midiModeSupported) await sendCommandSafe('#AMOMIDICFGGET!');
                 if (midiExtSupported && bleMode === 2) {
@@ -840,10 +857,17 @@
                 const p = inner.split(',').map(Number);
                 if (p.length >= 12) applyConfig(p);
             }
+            if (msg.startsWith('#AMOARMMODERES:')) {
+                clearTimeout(armModeTimer);
+                setSelectVal('armMode', msg.slice(15, -1) === '1' ? '1' : '0');
+                updateUI();
+            }
             if (msg.startsWith('#AMOCFGRESOK!') && !isLoadingSettings) {
                 isLoadingSettings = true;
                 log("設定リセット完了。設定を再読込中...");
                 await sendCommand('#AMOCFGGET!');
+                // 本体は動き方も通常に戻すので、表示を合わせる
+                if (armModeSupported()) await sendCommandSafe('#AMOARMMODEGET!');
                 isLoadingSettings = false;
             }
             if (msg.startsWith('#AMOMODERES:')) {
@@ -1006,7 +1030,41 @@
             sw2_mode: [{v:'1',l:'1回振り'},{v:'2',l:'連打'}],
             sw2_dir:  [{v:'0',l:'正転'},{v:'1',l:'逆転'}],
             sw2_op:   [{v:'0',l:'ダイレクト',sub:'(押している間ON)'},{v:'1',l:'ラッチ'},{v:'2',l:'タイマー'}],
+            armMode:  [{v:'0',l:'通常'},{v:'1',l:'無限回転',sub:'(回転台・車輪)'}],
         };
+
+        // ===== 動き方（通常／無限回転）。v1は1.6以上、v2は2.1以上、または caps bit5 の本体 =====
+        let armModeTimer = null;
+        function armModeSupported() {
+            if ((caps & 0x20) !== 0) return true;
+            if (fwMajor === 1) return bleVerAtLeast(fwStr, '1.6.0');
+            if (fwMajor === 2) return bleVerAtLeast(fwStr, '2.1.0');
+            return false;
+        }
+        function updateArmModeVisibility() {
+            const sec = document.getElementById('armModeSection');
+            if (!armModeSupported()) setSelectVal('armMode', '0');
+            if (sec) sec.style.display = armModeSupported() ? 'block' : 'none';
+        }
+        async function requestArmMode(v) {
+            const prev = document.getElementById('armMode').value;
+            if (v === prev) return;
+            if (v === '1' && !confirm('無限回転モードに切り替えます。連続回転サーボ（360度サーボ）に付け替えてから使ってください。普通のサーボでは端まで振り切ります。')) return;
+            setSelectVal('armMode', v);
+            updateUI();
+            const revert = () => { setSelectVal('armMode', prev); updateUI(); };
+            clearTimeout(armModeTimer);
+            armModeTimer = setTimeout(() => { revert(); log('動き方: 本体から応答がないため元に戻しました'); }, 2000);
+            try {
+                await sendCommand('#AMOARMMODE:' + v + '!');
+            } catch (e) {
+                clearTimeout(armModeTimer);
+                revert();
+                log('動き方: 送信できませんでした');
+                return;
+            }
+            amoLog('settings_save_armmode', Object.assign(amoCtx(), { mode: Number(v) }));
+        }
 
         function renderChips(id) {
             const opts = PICKER_OPTS[id];
@@ -1065,6 +1123,7 @@
         }
 
         function selectChip(id, idx) {
+            if (id === 'armMode') { requestArmMode(PICKER_OPTS.armMode[idx].v); return; }
             document.getElementById(id).value = PICKER_OPTS[id][idx].v;
             renderChips(id);
             if (id === 'midiRel') updateMidiRelVisibility();
@@ -1095,6 +1154,13 @@
 
                 timerRow.classList.toggle('disabled-row', op  !== 2);
                 speedRow.classList.toggle('disabled-row', mode !== 2);
+
+                // 無限回転では SW1=正回転・SW2=逆回転に固定。押し方だけ選べる（隠した値は保存時にそのまま送り返す）
+                const rotate = armModeSupported() && document.getElementById('armMode').value === '1';
+                document.getElementById(`sw${sw}_mode_group`).closest('.chip-row').style.display = rotate ? 'none' : '';
+                document.getElementById(`sw${sw}_dir_group`).closest('.chip-row').style.display  = rotate ? 'none' : '';
+                speedRow.style.display = rotate ? 'none' : '';
+                document.getElementById(`sw${sw}_rotate_note`).style.display = rotate ? 'block' : 'none';
 
                 if (hwVol && mode === 2) {
                     hwNote.style.display   = 'block';

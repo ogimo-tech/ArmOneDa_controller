@@ -8,6 +8,7 @@ const ALLOWED_EVENTS = [
   'settings_load', 'settings_load_ao',
   'settings_save', 'settings_save_ao', 'settings_save_btrelay',
   'settings_save_midi', 'settings_save_cosmo',
+  'settings_save_armmode',
   'settings_reset',
 ];
 
