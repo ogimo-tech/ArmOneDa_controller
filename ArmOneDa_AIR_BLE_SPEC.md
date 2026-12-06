@@ -281,7 +281,7 @@ await sendCommand('#AMOVERGET!');        // バージョン取得（レスポン
 - **iOS / iPadOS**: Safari は Web Bluetooth API 非対応。**[Bluefy](https://apps.apple.com/jp/app/bluefy-web-ble-browser/id1492822055)** アプリ（App Store）を使用してください。
 - **Android / Windows**: Chrome ブラウザで Web Bluetooth API が使用できます。
 - デバイス名末尾4文字（MACアドレス下位2バイト）で個体を識別できます。
-- TX Characteristic（Notify）はファームウェア v1.2.0 以降が必要です。旧バージョンでは設定変更機能は使用できません。
+- TX Characteristic（Notify）はファームウェア v1.2.0 以降が必要です。旧バージョンでは、応答を返すコマンド（`#AMOVERGET` など）は使用できません。
 - 物理スイッチが操作された場合、BLE からの AMOS1 / AMOR1 入力はリセットされます（物理スイッチ優先）。
 - AMOS1 / AMOR1 の操作は、物理スイッチ SW1 / SW2 の設定（arm / dir / op / speed_ms 等）とは独立して動作します。
 - 2台つながっているとき（v1.6.3 以降、V2基板は v2.1.3 以降）、デバイスの応答（`#AMOVERRES` など）は両方のアプリに届きます。もう一方のアプリが問い合わせた応答も届くので、自分が問い合わせを送ったあとに届いた応答だけを使ってください。
