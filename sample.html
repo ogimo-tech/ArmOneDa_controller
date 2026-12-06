@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>アームワンダAIR BLE 実装サンプル</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; line-height: 1.6; }
+  h1 { font-size: 1.3rem; }
+  section { margin: 16px 0; }
+  button { font-size: 1rem; padding: 8px 14px; margin: 4px 4px 4px 0; }
+  #status { font-weight: bold; }
+  #sw span { display: inline-block; min-width: 9em; }
+  #log { background: #f4f4f4; border: 1px solid #ccc; height: 220px; overflow-y: auto; padding: 8px; font-family: monospace; font-size: 0.9rem; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>アームワンダAIR BLE 実装サンプル</h1>
+<p><a href="https://github.com/ogimo-tech/ArmOneDa_controller/blob/main/ArmOneDa_AIR_BLE_SPEC.md">BLE 通信仕様</a>の「5. 実装サンプル」を、そのまま動かせるようにしたページです。Chrome（Windows / Android / Mac）や Bluefy（iPhone / iPad）で開いてください。</p>
+
+<section>
+  <button id="btnConnect">接続</button>
+  <span id="status">未接続</span>
+</section>
+
+<section>
+  <div>
+    <button data-cmd="#AMOS1ON!">単打 ON</button>
+    <button data-cmd="#AMOS1OFF!">単打 OFF</button>
+  </div>
+  <div>
+    <button data-cmd="#AMOR1ON!">連打 ON</button>
+    <button data-cmd="#AMOR1OFF!">連打 OFF</button>
+  </div>
+  <div>
+    <button data-cmd="#AMOVERGET!">バージョン取得</button>
+  </div>
+</section>
+
+<section>
+  <button id="btnListenStart">スイッチ通知 開始</button>
+  <button id="btnListenStop">スイッチ通知 停止</button>
+  <div id="sw"><span id="sw1">SW1: -</span><span id="sw2">SW2: -</span></div>
+</section>
+
+<div id="log"></div>
+
+<script>
+const SERVICE_UUID = 'a6b00001-0eda-4b52-8e2d-9b1c3d4e5f60';
+const TX_CHAR_UUID = 'a6b00003-0eda-4b52-8e2d-9b1c3d4e5f60';
+const DEVICE_NAME_PREFIX = 'ArmOneDa-BLE-';
+
+let rxChar, txChar;
+let lastCaps = null;
+
+function log(text) {
+  const el = document.getElementById('log');
+  el.textContent += new Date().toLocaleTimeString() + '  ' + text + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+
+function setStatus(text) { document.getElementById('status').textContent = text; }
+
+async function connect() {
+  const device = await navigator.bluetooth.requestDevice({
+    filters: [{ namePrefix: DEVICE_NAME_PREFIX }],
+    optionalServices: [SERVICE_UUID]
+  });
+  device.addEventListener('gattserverdisconnected', () => {
+    rxChar = null; txChar = null; lastCaps = null;
+    stopSwitchListen(false);
+    setStatus('切断しました');
+    log('切断');
+  });
+  const server  = await device.gatt.connect();
+  const service = await server.getPrimaryService(SERVICE_UUID);
+  const chars   = await service.getCharacteristics();
+
+  rxChar = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+
+  // TX（Notify）は旧ファームウェアでは存在しない場合がある
+  try {
+    txChar = await service.getCharacteristic(TX_CHAR_UUID);
+    await txChar.startNotifications();
+    txChar.addEventListener('characteristicvaluechanged', onNotify);
+  } catch (e) {
+    log('TX Characteristic がありません（古いファーム）: ' + e);
+    txChar = null;
+  }
+  setStatus('接続中: ' + device.name);
+  log('接続: ' + device.name);
+}
+
+// 書き込みを続けて送ると「GATT operation already in progress」になるブラウザがあるので、1つずつ順に送る
+let writeQueue = Promise.resolve();
+function sendCommand(cmd) {
+  writeQueue = writeQueue.then(async () => {
+    if (!rxChar) return;
+    await rxChar.writeValue(new TextEncoder().encode(cmd));
+    log('送信 ' + cmd);
+  }).catch(e => log('送信できません ' + cmd + ': ' + e));
+  return writeQueue;
+}
+
+function onNotify(event) {
+  const text = new TextDecoder().decode(event.target.value);
+  for (const line of text.split(/\r?\n/).filter(s => s)) {
+    log('受信 ' + line);
+    if (line.startsWith('#AMOVERRES:')) {
+      const [version, caps] = line.slice(11, -1).split(',');
+      lastCaps = parseInt(caps) || 0;
+      log('バージョン ' + version + '、caps ' + lastCaps + '（スイッチ通知 ' + ((lastCaps & 16) ? 'あり' : 'なし') + '）');
+    }
+    handleSwitchLine(line);
+  }
+}
+
+const SWLISTEN_MS = 2000;   // 本体は最後の受信から5秒で通知をやめるので、2秒ごとに送り直す
+let listenTimer = null;
+const swState = { 1: { pressed: false, on: false }, 2: { pressed: false, on: false } };
+
+function showSwitches() {
+  for (const sw of [1, 2]) {
+    const s = swState[sw];
+    document.getElementById('sw' + sw).textContent = 'SW' + sw + ': ' + (listenTimer ? (s.pressed ? '押している' : '離している') + (s.on ? '（ON）' : '') : '-');
+  }
+}
+
+function startSwitchListen(caps) {
+  if (!(caps & 16) || listenTimer) return;          // bit4 (0x10) がなければ送らない
+  // 先に :0 で止めてから :1 にする。直前の通知が5秒以内だと本体はまだ通知中で、:1 だけでは今の状態が届かない
+  sendCommand('#AMOSWLISTEN:0!');
+  sendCommand('#AMOSWLISTEN:1!');
+  listenTimer = setInterval(() => sendCommand('#AMOSWLISTEN:1!'), SWLISTEN_MS);
+  showSwitches();
+}
+
+function stopSwitchListen(notifyDevice = true) {    // 画面を隠すとき・切断したとき（切断時は false: もう書けない）
+  if (listenTimer) {
+    clearInterval(listenTimer); listenTimer = null;
+    if (notifyDevice) sendCommand('#AMOSWLISTEN:0!');
+  }
+  for (const sw of [1, 2]) swState[sw] = { pressed: false, on: false };   // 止めたら全部 0 とみなす
+  showSwitches();
+}
+
+function handleSwitchLine(line) {
+  if (!line.startsWith('#AMOSWEV:') || !listenTimer) return;   // 止めた後に遅れて届いた通知は捨てる
+  const [sw, state, on] = line.slice(9, -1).split(',').map(Number);
+  if (sw !== 1 && sw !== 2) return;                 // 知らない番号は無視
+  swState[sw] = { pressed: state === 1, on: on === 1 };
+  showSwitches();
+}
+
+document.getElementById('btnConnect').addEventListener('click', async () => {
+  if (!navigator.bluetooth) { log('このブラウザは Web Bluetooth に対応していません'); return; }
+  try {
+    await connect();
+    await sendCommand('#AMOVERGET!');
+  } catch (e) {
+    log('接続できません: ' + e);
+  }
+});
+
+for (const b of document.querySelectorAll('button[data-cmd]')) {
+  b.addEventListener('click', () => sendCommand(b.dataset.cmd));
+}
+
+document.getElementById('btnListenStart').addEventListener('click', () => {
+  if (!rxChar) { log('先に接続してください'); return; }
+  if (lastCaps === null) { log('先にバージョン取得をしてください（caps を見て、スイッチ通知に対応しているかを確かめます）'); return; }
+  if (!(lastCaps & 16)) { log('このファームはスイッチ通知に対応していません（caps の bit4 がありません）'); return; }
+  startSwitchListen(lastCaps);
+});
+
+document.getElementById('btnListenStop').addEventListener('click', () => stopSwitchListen(!!rxChar));
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopSwitchListen(!!rxChar); });
+</script>
+</body>
+</html>

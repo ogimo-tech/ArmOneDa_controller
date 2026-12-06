@@ -248,6 +248,8 @@ AMOS1 / AMOR1 / AMOH1 のすべての BLE 制御入力をリセットし、ア�
 
 ## 5. 実装サンプル (Web Bluetooth API / JavaScript)
 
+このコードをそのまま動かせるページ: [sample.html](sample.html)（https://ogimo-tech.github.io/ArmOneDa_controller/sample.html）
+
 ```javascript
 const SERVICE_UUID = 'a6b00001-0eda-4b52-8e2d-9b1c3d4e5f60';
 const RX_CHAR_UUID = 'a6b00002-0eda-4b52-8e2d-9b1c3d4e5f60';
@@ -365,5 +367,5 @@ function handleSwitchLine(line) {
 ## 7. 参考
 
 - アームワンダAIR 紹介: https://www.ogimo-tech.com/arm-oneda/
-- コントローラ WebApp: https://ogimo-tech.github.io/ArmOneDa_controller/
-- スイッチ設定 WebApp: https://ogimo-tech.github.io/ArmOneDa_controller/settings.html
+- コントローラ WebApp: https://www.ogimo-tech.com/arm-oneda/app/
+- スイッチ設定 WebApp: https://www.ogimo-tech.com/arm-oneda/app/settings.html
