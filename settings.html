@@ -364,7 +364,7 @@
 
                         <div class="midi-sub-title">音を覚える
                             <button id="midiListenBtn" class="btn-small btn-scan-inline" onclick="toggleMidiListen()">聴く</button>
-                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">「聴く」を押してから楽器を鳴らすと、届いた音が一覧になります（同時に鳴った音も全部、鳴った回数つき）。一覧の音を押すと反応する音（ノート番号・チャンネル）に入り、「設定を反映」で登録されます。</span></span>
+                            <span class="help-tip" tabindex="0" role="button" aria-label="説明"><span class="help-icon">?</span><span class="help-pop">「聴く」を押してから楽器を鳴らすと、届いた音が一覧になります（同時に鳴った音も全部、鳴った回数つき）。一覧の音を押すと反応する音（ノート番号・チャンネル）に入り、「設定を反映」で登録されます。<br>BLEモジュール 1.6.3（V2基板は 2.1.3）以降は、この画面をつないだままiPadのDropToneからもつなげるので、DropToneの音も一覧に出ます。</span></span>
                         </div>
                         <div id="midiCurText" class="midi-cur"></div>
                         <div class="midi-heard-head">聴いた音（押すとその音にします）</div>
@@ -482,6 +482,11 @@
         let isLoadingSettings = false;
         let caps = 0;
         let verResReceived = false;
+        // 本体は2台までつながり、応答は両方に届く。ほかのアプリ（ゲーム等）の問い合わせへの応答で
+        // 読み込みをやり直したり、保存前の変更を上書きしたりしないよう、自分が問い合わせた応答だけを反映する
+        let verGetPending = false;
+        let lastVerRes = '';
+        let cfgGetPending = false;
         let configLoaded = false;
         let bleMode = 0; // 0=ArmOneDa, 1=BTRelay, 2=MIDI, 3=Cosmo (デバイスの現在モード)
         let selectedBleMode = null; // UIで選択中のモード。null=未初期化(接続後にbleModeで初期化)
@@ -644,6 +649,7 @@
             // try/finallyで包み、応答が来なかった場合(送信失敗・無応答いずれも)は
             // 表示欄を空のまま残さず必ずフォールバック文言を書き込む。
             verResReceived = false;
+            verGetPending = true;
             try {
                 await sendCommand('#AMOVERGET!');
                 await new Promise(resolve => setTimeout(resolve, 1000));
@@ -697,6 +703,9 @@
                 midiSavedSound = null;
                 midiPendingSound = null;
                 caps = 0;   // 次の機器で版の応答が来るまで、前の機器の機能で表示しない
+                lastVerRes = '';
+                verGetPending = false;
+                cfgGetPending = false;
                 clearTimeout(armModeTimer);
                 updateArmModeVisibility();
                 updateUI();
@@ -828,6 +837,9 @@
             const msg = decoder.decode(event.target.value).trim();
             log("受信: " + msg);
             if (msg.startsWith('#AMOVERRES:')) {
+                if (!verGetPending && msg === lastVerRes) return;
+                verGetPending = false;
+                lastVerRes = msg;
                 verResReceived = true;
                 const inner = msg.slice(11, -1);
                 const parts = inner.split(',');
@@ -842,6 +854,7 @@
                 updateAutoOffVisibility();
                 // 各コマンドを個別にcatchし、1つが失敗しても後続の初期化コマンドを止めない
                 // (UIが一部だけ初期化された状態で止まるのを防ぐ)。
+                cfgGetPending = true;
                 await sendCommandSafe('#AMOCFGGET!');
                 if (armModeSupported()) await sendCommandSafe('#AMOARMMODEGET!');
                 await sendCommandSafe('#AMOFSCMDGET!');
@@ -853,6 +866,8 @@
                 if (fwMajor >= 2) await sendCommandSafe('#AMOAOGET!');
             }
             if (msg.startsWith('#AMOCFGRES:')) {
+                if (!cfgGetPending) return;
+                cfgGetPending = false;
                 const inner = msg.slice(11, -1);
                 const p = inner.split(',').map(Number);
                 if (p.length >= 12) applyConfig(p);
@@ -865,6 +880,7 @@
             if (msg.startsWith('#AMOCFGRESOK!') && !isLoadingSettings) {
                 isLoadingSettings = true;
                 log("設定リセット完了。設定を再読込中...");
+                cfgGetPending = true;
                 await sendCommand('#AMOCFGGET!');
                 // 本体は動き方も通常に戻すので、表示を合わせる
                 if (armModeSupported()) await sendCommandSafe('#AMOARMMODEGET!');
